@@ -13,6 +13,7 @@ Hosting is a plain static site on Vercel. Supabase handles accounts and saving, 
 | `vendor/supabase.js` | supabase-js v2.58.0 (UMD build), kept in the repo so the app doesn't depend on a CDN. |
 | `api/claude.js` | Vercel server function. Checks the Supabase login, applies an hourly limit per account, and calls Claude with the Anthropic key from the server's environment. |
 | `supabase/setup.sql` | Run once in Supabase → SQL Editor. Safe to run again. |
+| `widget/` | The free iPhone "Up next" widget for Scriptable, and how to set it up. The app saves `widget/today` for it, and picks up Done taps from `widget/ticks`. |
 
 ## How saving works
 

@@ -1239,6 +1239,7 @@ async function initStore() {
   tinitDb(db, id);
   vinitDb(db, id);
   dinitDb(db, id);
+  wgInitDb(db, id);
   store.settings.onSnapshot((snap) => { if (snap.exists) { S.settings = { ...S.settings, ...snap.data() }; softRender(); } }, () => {});
   let loaded = false;
   const timer = setTimeout(() => { if (!loaded) { setSync("Still connecting…"); } }, 10000);
@@ -1710,6 +1711,7 @@ function grpGo(id) {
   try { localStorage.setItem("planner.module", S.module); localStorage.setItem("planner.ctab", S.ctab); } catch {}
 }
 function renderChrome() {
+  wgSoon();
   document.documentElement.setAttribute("data-mod", S.module);
   const tb = $("#themebtn");
   if (tb) { tb.innerHTML = S.theme === "dark" ? SUN : MOON; tb.setAttribute("aria-label", S.theme === "dark" ? "Switch to light mode" : "Switch to dark mode"); }
@@ -5556,6 +5558,61 @@ function dNow(items, date) {
   if (date !== today()) return { cur: null, open };
   const n = nowHM();
   return { cur: open.find((x) => x.time <= n) || open[0] || null, open };
+}
+/* Home-screen widget (Scriptable on iPhone). The app saves a small copy of today's and tomorrow's timeline to the
+   account as widget/today; the widget reads that one row and works out "now" and "next" from the times itself.
+   Tapping Done on the widget leaves a note in widget/ticks. The app picks those notes up the next time it loads,
+   ticks the item off exactly as the Done button on Today would (stock counts included), then deletes the note. */
+const wgstore = { doc: null, ticks: null, last: "", timer: null, seen: new Set() };
+function wgInitDb(db, id) {
+  wgstore.doc = db.collection(`data/users/${id}/widget`).doc("today");
+  wgstore.ticks = db.collection(`data/users/${id}/widget/ticks`);
+  wgstore.ticks.onSnapshot((snap) => { const list = []; snap.forEach((d) => list.push({ id: d.id, ...d.data() })); if (list.length) setTimeout(() => wgApplyTicks(list), 1500); }, () => {});
+}
+function wgItems(date) {
+  return dItems(date).filter((x) => !x.marker).map((x) => ({ key: x.key, t: x.time, k: x.kind, tag: x.tag, title: x.title, ...(x.sub ? { sub: x.sub } : {}),
+    ...(x.chips ? { chips: x.chips.map((c) => ({ n: c.label, d: !!c.done })) } : {}), done: !!x.done, ...(x.skipped ? { skip: true } : {}), ...(x.tick ? { tk: 1 } : {}) }));
+}
+function wgSnap() {
+  const d0 = today(), d1 = addDays(d0, 1), taken = S.days[d0]?.taken || {}, doses = dosesFor(d0);
+  return { v: 1, date: d0, train: wplansFor(d0).map((p) => p.name), bed: dcfg().bed,
+    doses: [doses.filter((x) => taken[x.key] != null).length, doses.length],
+    days: { [d0]: wgItems(d0), [d1]: wgItems(d1) } };
+}
+function wgSoon() {
+  if (store.kind !== "db" || !wgstore.doc || S.mode !== "db") return;
+  clearTimeout(wgstore.timer);
+  wgstore.timer = setTimeout(() => {
+    let snap; try { snap = wgSnap(); } catch (e) { console.warn("Widget snapshot skipped", e); return; }
+    const key = JSON.stringify(snap); if (key === wgstore.last) return;
+    wgstore.last = key; wgstore.doc.set({ ...snap, at: new Date().toISOString() }).catch(() => {});
+  }, 2000);
+}
+/* Tick one timeline item off for a date, the same way Today's Done button does. Only ever marks done, never undoes. */
+async function dMarkDone(date, key) {
+  const it = dItems(date).find((x) => x.key === key); if (!it || it.done || !it.tick) return false;
+  const t = it.tick, taken = () => S.days[date]?.taken || {};
+  if (t.act === "dydone") await dSetFlag(date, key, true);
+  else if (t.act === "dymeal" || t.act === "dysupp") {
+    for (const x of dosesFor(date).filter((x) => x.time === (t.act === "dymeal" ? t.t : t.key))) if (taken()[x.key] == null) await toggleDose(x.key, date);
+    if (t.act === "dymeal" && !it.mealDone) await dSetFlag(date, key, true);
+  } else if (t.act === "dyskin") { for (const x of kRoutine(date, t.key)) if (!kDone(date, x.id, t.key)) await ktoggle(x.id, t.key, date); }
+  else if (t.act === "ctake") {
+    const c = S.cy.compounds.find((x) => x.id === t.id); if (!c || cTaken(c.id, date)) return false;
+    const site = siteFor(date); await ctoggle(c.id, date);
+    if (isOilShot(c) && !S.dd.days[date]?.site) await dSetSite(date, site);
+  }
+  return true;
+}
+async function wgApplyTicks(list) {
+  if (S.mode !== "db") { setTimeout(() => wgApplyTicks(list), 1500); return; }
+  let n = 0;
+  for (const x of list) {
+    if (wgstore.seen.has(x.id)) continue; wgstore.seen.add(x.id);
+    try { if (x.date && x.key && await dMarkDone(x.date, x.key)) n++; } catch (e) { console.warn("Widget tick skipped", e); }
+    wgstore.ticks.doc(x.id).delete().catch(() => {});
+  }
+  if (n) toast(`${n === 1 ? "1 thing" : n + " things"} ticked off from your widget`);
 }
 function dChips(x) {
   return x.chips ? `<div class="dchips">${x.chips.map((c) => `<button class="dchip ${c.done ? "is-done" : ""}" ${c.attrs} aria-pressed="${c.done}">${I.check}<span>${esc(c.label)}${c.sub ? ` <i>${esc(c.sub)}</i>` : ""}</span></button>`).join("")}</div>` : "";
