@@ -8,6 +8,7 @@ const SUPABASE_URL = "https://cpqhnpotcnhwcqyhgofd.supabase.co";
 const SUPABASE_KEY = "sb_publishable_34RJjpZIQwUcwmgC7qduog_racdgn_e"; // public key, same as the app's config.js
 const KC_SESSION = "elevate.widget.session";
 const KC_APPURL = "elevate.widget.appurl";
+const APP_URL = "https://my-supp-app.vercel.app"; // tapping the widget opens this (change it from the script's menu)
 const MISSED_AFTER_MIN = 120; // something not ticked 2 hours after its time counts as missed and drops off "Now"
 
 // ---------- Look (matches the app's dark ember theme, and its light theme) ----------
@@ -153,7 +154,7 @@ function refreshAt(p, now = new Date()) {
 
 // ---------- Drawing ----------
 const tickURL = (x) => `scriptable:///run/${encodeURIComponent(Script.name())}?done=${encodeURIComponent(x.key)}&date=${x.date}`;
-function appURL() { return kc(KC_APPURL) || `scriptable:///run/${encodeURIComponent(Script.name())}`; }
+function appURL() { return kc(KC_APPURL) || APP_URL; }
 function text(stack, s, font, color, lines = 1) { const t = stack.addText(String(s)); t.font = font; t.textColor = color; t.lineLimit = lines; t.minimumScaleFactor = 0.75; return t; }
 function bg(w) { const g = new LinearGradient(); g.colors = [C.bg2, C.bg, C.bg]; g.locations = [0, 0.55, 1]; g.startPoint = new Point(1, 0); g.endPoint = new Point(0, 1); w.backgroundGradient = g; }
 function header(p) {
@@ -332,6 +333,17 @@ function build(family, p) {
 async function main() {
   const q = args.queryParameters || {};
   const family = config.widgetFamily || "medium";
+  // Run from the "Tick off now" Shortcut (Scriptable's Run Script action, Run In App off): ticks off what the widget shows, in the background
+  const sp = String(args.shortcutParameter || (args.plainTexts && args.plainTexts[0]) || "").trim().toLowerCase();
+  if (sp === "done" || sp === "tick") {
+    const s = await session();
+    if (!s) { Script.setShortcutOutput("Open Scriptable and run Elevate to sign in first."); return; }
+    const p = plan(await fetchAll(s));
+    if (!p || p.stale || !p.cur || p.mode === "tomorrow" || p.mode === "clear" || !p.cur.tk) { Script.setShortcutOutput("Nothing to tick off right now."); return; }
+    const ok = await tick(p.cur.date, p.cur.key);
+    Script.setShortcutOutput(ok ? `Done: ${p.cur.title}` : `Done: ${p.cur.title}. Saved on this phone, it'll send when you have signal.`);
+    return;
+  }
   if (q.done && q.date) {
     // Tapped Done on the widget
     const ok = await tick(q.date, q.done);
@@ -358,8 +370,8 @@ async function main() {
   const i = await a.presentSheet();
   if (i < 0) return;
   if (i === 3) {
-    const u = new Alert(); u.title = "App web address"; u.message = "Tapping the widget opens this address. Leave it empty to open Scriptable instead.";
-    u.addTextField("https://…", kc(KC_APPURL) || ""); u.addAction("Save"); u.addCancelAction("Cancel");
+    const u = new Alert(); u.title = "App web address"; u.message = "Tapping the widget opens this address. Leave it empty to use " + APP_URL + ".";
+    u.addTextField(APP_URL, kc(KC_APPURL) || ""); u.addAction("Save"); u.addCancelAction("Cancel");
     if ((await u.presentAlert()) === 0) { const v = u.textFieldValue(0).trim(); if (v) Keychain.set(KC_APPURL, v); else if (Keychain.contains(KC_APPURL)) Keychain.remove(KC_APPURL); }
     return;
   }
