@@ -311,6 +311,16 @@ textarea.in { min-height: 64px; resize: vertical; }
 .wkg { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); flex: none; }
 .wkg input { width: 68px; padding: 7px 8px; text-align: right; }
 .wsets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wgroup { border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line)); border-left: 3px solid var(--accent); border-radius: 14px; padding: 8px 10px 2px; margin: 8px 0; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.wgroup .wex:first-of-type { border-top: 0; }
+.wgtag { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.wgtag span + span { color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 500; white-space: nowrap; }
+.wnote { display: block; white-space: pre-line; padding: 7px 10px; border-radius: 9px; background: var(--sunk); color: var(--muted); font-size: 13px; line-height: 1.45; }
+.wprogbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wweeks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.wweeks button { height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 13px; }
+.wweeks button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.wweeks button.is-now:not([aria-pressed="true"]) { border-color: var(--accent); color: var(--accent); }
 .wset { min-width: 64px; height: 38px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); color: var(--muted); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; }
 .wset svg { width: 14px; height: 14px; }
 .wset.done { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
@@ -2930,7 +2940,7 @@ function winitDb(db, id) {
   wstore.plans.onSnapshot((snap) => { S.wo.plans = snap.docs.map((d) => ({ ...d.data(), id: d.id })); wsoft(); }, () => {});
   wstore.sessions.orderBy("date", "desc").limit(90).onSnapshot((snap) => { const ss = {}; snap.docs.forEach((d) => { ss[d.id] = { ...d.data(), date: d.id }; }); S.wo.sessions = ss; wsoft(); }, () => {});
 }
-function wsoft() { if (S.module === "day") { dsoft(); return; } if (S.module !== "workouts") return; const ae = document.activeElement?.dataset || {}; if (S.wplanForm || S.cdPlanForm || ae.cd != null || ae.cdp != null || ae.cdgoal != null || ae.wsk != null || ae.wmax != null || ae.w1 != null) { renderChrome(); return; } render(); }
+function wsoft() { if (S.module === "day") { dsoft(); return; } if (S.module !== "workouts") return; const ae = document.activeElement?.dataset || {}; if (S.wplanForm || S.cdPlanForm || ae.cd != null || ae.cdp != null || ae.cdgoal != null || ae.wsk != null || ae.wmax != null || ae.w1 != null || ae.wpcode != null || ae.wpstart != null || ae.wpimpstart != null) { renderChrome(); return; } render(); }
 async function wsavePlan(p) {
   const i = S.wo.plans.findIndex((x) => x.id === p.id); if (i >= 0) S.wo.plans[i] = p; else S.wo.plans.push(p);
   if (store.kind === "db" && wstore.plans) return queued("wp/" + p.id, () => wstore.plans.doc(p.id).set(JSON.parse(JSON.stringify(p))));
@@ -2960,16 +2970,18 @@ function wHist(name) {
 }
 const wLast = (name, before) => wHist(name).find((h) => h.date < before) || null;
 const setsTxt = (sets) => sets.map((x) => `${fmtN(x.kg, 1)}×${fmtN(x.reps, 0)}`).join(", ");
+/* "15, 6, 6" is one target per set; the last one carries on */
+const wrepAt = (r, si) => { const l = String(r ?? "").split(","); return firstNum(l[Math.min(si, l.length - 1)]); };
 function wPrefill(date, pid, ei, si, ex) {
   const k = `${pid}|${ei}|${si}`, s = S.wo.sessions[date], d = s?.done?.[k];
   if (d) return { kg: d.kg, reps: d.reps };
   const dr = S.wdraft[date + "|" + k] || {}, t = wTarget(ex);
-  let kg = t.pct != null ? t.kg : "", reps = firstNum(ex.reps) || "";
+  let kg = t.pct != null ? t.kg : "", reps = wrepAt(ex.reps, si) || "";
   if (kg === "") { const last = wLast(ex.name, date); if (last) { const ls = last.sets[Math.min(si, last.sets.length - 1)]; kg = ls.kg; } else kg = t.kg; }
   if (si > 0) { const pd = s?.done?.[`${pid}|${ei}|${si - 1}`]; if (pd) kg = pd.kg; }
   return { kg: dr.kg ?? kg, reps: dr.reps ?? reps };
 }
-const restSecs = (r) => { const t = String(r || "").toLowerCase(); const m = t.match(/([\d.]+)\s*(?:-\s*[\d.]+\s*)?(min|m\b|minutes?)/); if (m) return Math.round(Number(m[1]) * 60); const s2 = t.match(/([\d.]+)\s*s/); if (s2) return Math.round(Number(s2[1])); const n = Number(t); return n ? (n <= 10 ? n * 60 : n) : 0; };
+const restSecs = (r) => { const t = String(r || "").toLowerCase(); const c = t.match(/^(\d+):(\d\d)$/); if (c) return Number(c[1]) * 60 + Number(c[2]); const m = t.match(/([\d.]+)\s*(?:-\s*[\d.]+\s*)?(min|m\b|minutes?)/); if (m) return Math.round(Number(m[1]) * 60); const s2 = t.match(/([\d.]+)\s*s/); if (s2) return Math.round(Number(s2[1])); const n = Number(t); return n ? (n <= 10 ? n * 60 : n) : 0; };
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.floor(sec % 60))).padStart(2, "0")}`;
 async function wsaveSess(date) {
   const s = wsess(date);
@@ -2977,10 +2989,19 @@ async function wsaveSess(date) {
   wlsSave();
 }
 const firstNum = (v) => { const m = String(v ?? "").match(/[\d.]+/); return m ? Number(m[0]) : 0; };
+/* Multi-week programs: each workout in one carries prog (program id) and week. While the program runs, weekly workouts pause. */
+const wprog = () => { const P = S.wo.settings.program; return P && P.id && P.start && num(P.weeks) ? P : null; };
+function wprogWeek(date) {
+  const P = wprog(); if (!P || date < P.start || (P.end && date >= P.end)) return 0;
+  const w = Math.floor(dDiff(P.start, date) / 7) + 1; return w <= num(P.weeks) ? w : 0;
+}
+const winWeek = (p, wk) => (p.prog ? !!wk && p.prog === wprog()?.id && num(p.week) === wk : !wk);
+const wcurrent = (date) => { const wk = wprogWeek(date); return S.wo.plans.filter((p) => !p.prog || winWeek(p, wk)); };
 function wplansFor(date) {
-  const wd = parseD(date).getDay(), s = S.wo.sessions[date];
-  const ids = new Set(S.wo.plans.filter((p) => (p.days || []).includes(wd)).map((p) => p.id));
+  const wd = parseD(date).getDay(), s = S.wo.sessions[date], wk = wprogWeek(date);
+  const ids = new Set(S.wo.plans.filter((p) => winWeek(p, wk) && (p.days || []).includes(wd)).map((p) => p.id));
   (s?.added || []).forEach((id) => ids.add(id));
+  Object.keys(s?.done || {}).forEach((k) => ids.add(k.split("|")[0])); /* what was logged stays with its day, even if the plan moves */
   return S.wo.plans.filter((p) => ids.has(p.id));
 }
 function wstats(date) {
@@ -3001,13 +3022,21 @@ function workoutView() {
   if (S.wtab === "wimport") return wImport();
   return wToday();
 }
+S.wnotes = true; try { S.wnotes = localStorage.getItem("planner.wnotes") !== "0"; } catch {}
+const wshort = (n) => String(n || "").split(/[\s·,(\/]/)[0].slice(0, 6);
+const wsecs = (ex) => /^\s*\d+\s*s\s*$/i.test(String(ex.reps || ""));
+/* "15, then 5 + 5 + 5" for clusters, "12, then 3 drops" for drop sets */
+function wrepsTxt(ex) {
+  const st = ex.steps || [], r = ex.reps || "to failure"; if (!st.length) return r;
+  return /drop/i.test(ex.gt || "") ? `${r}, then ${plural(st.length, "drop")}${st.every((x) => /^\d/.test(x)) ? " of " + st.join(", ") : " to failure"}` : `${r}, then ${st.map((x) => x || "max").join(" + ")}`;
+}
 function wToday() {
   const date = S.date, isToday = date === today(), d = parseD(date);
   const plans = wplansFor(date), st = wstats(date), s = S.wo.sessions[date];
   const title = isToday ? "Today’s training" : date === addDays(today(), -1) ? "Yesterday" : DOW[d.getDay()] + "’s training";
   const week = weekDates(today()); const weekCount = week.filter((x) => wstats(x).active).length;
   let nextTxt = "No plan yet";
-  for (let i = 1; i <= 7 && S.wo.plans.length; i++) { const nd = addDays(date, i), ps = S.wo.plans.filter((p) => (p.days || []).includes(parseD(nd).getDay())); if (ps.length) { nextTxt = `${i === 1 ? "Tomorrow" : DOW[parseD(nd).getDay()]} · ${ps.map((p) => p.name).join(", ")}`; break; } }
+  for (let i = 1; i <= 7 && S.wo.plans.length; i++) { const nd = addDays(date, i), ps = wplansFor(nd); if (ps.length) { nextTxt = `${i === 1 ? "Tomorrow" : DOW[parseD(nd).getDay()]} · ${ps.map((p) => p.name).join(", ")}`; break; } }
   const C = 2 * Math.PI * 68, frac = st.planned ? st.done / st.planned : 0;
   let html = `<div class="ov-head"><button class="iconbtn" data-act="day" data-n="-1" aria-label="Previous day">${I.left}</button>
     <div class="grow"><div class="eyebrow">${esc(d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))}</div><h2 class="ov-title">${title}</h2></div>
@@ -3018,6 +3047,10 @@ function wToday() {
       <div class="row wrapflex" style="justify-content:center"><button class="btn primary" data-act="wtab" data-tab="wimport">Import a plan</button><button class="btn" data-act="wnewplan">Build one</button><button class="btn" data-act="wlibopen">Pick a program</button></div></div>`;
     return html + wQuickLog(date, s);
   }
+  const P = wprog(), wk = wprogWeek(date);
+  html += `<div class="dweek">${weekDates(date).map((x) => { const ps = wplansFor(x); return `<button class="dwd ${x === date ? "is-on" : ""} ${x === today() ? "is-today" : ""}" data-act="wgoday" data-date="${x}"><span>${DOW[parseD(x).getDay()].slice(0, 1)}</span><b>${esc(ps.length ? wshort(ps[0].name) : "Rest")}</b><i class="${wstats(x).active ? "" : "off"}" style="background:var(--accent)"></i></button>`; }).join("")}</div>`;
+  if (wk) html += `<div class="wprogbar"><span><b>Week ${wk} of ${P.weeks}</b><br><span class="small muted">${esc(P.name)}</span></span><button class="btn sm" data-act="wtab" data-tab="wplan">See program</button></div>`;
+  else if (P && !P.end && date < P.start) html += `<p class="small muted" style="margin:0">${esc(P.name)} starts ${esc(shortD(P.start, { weekday: "short", day: "numeric", month: "short" }))}.</p>`;
   html += `<div class="ov-top"><div class="ov-ring"><svg viewBox="0 0 160 160" role="img" aria-label="${st.done} of ${st.planned} sets done">
       <circle cx="80" cy="80" r="68" fill="none" stroke="var(--track)" stroke-width="14"/>
       <circle cx="80" cy="80" r="68" fill="none" stroke="var(--accent)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${(frac * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 80 80)" ${frac ? "" : 'opacity="0"'}/></svg>
@@ -3025,22 +3058,26 @@ function wToday() {
     <div class="ov-stats"><div><span class="small muted">This week</span><b>${plural(weekCount, "session")}</b></div>
       <div><span class="small muted">Volume ${isToday ? "today" : ""}</span><b class="num">${fmtN(Math.round(st.vol), 0)} kg</b></div>
       <div><span class="small muted">Next</span><b>${esc(nextTxt)}</b></div></div></div>`;
-  if (!plans.length) html += `<div class="card"><div class="eyebrow">Nothing scheduled</div><p class="small muted" style="margin:6px 0 10px">Training anyway? Pick a workout.</p><div class="cchips">${S.wo.plans.map((p) => `<button class="btn sm" data-act="waddtoday" data-id="${p.id}">${esc(p.name)}</button>`).join("")}</div></div>`;
+  if (!plans.length) html += `<div class="card"><div class="eyebrow">Nothing scheduled</div><p class="small muted" style="margin:6px 0 10px">Training anyway? Pick a workout.</p><div class="cchips">${wcurrent(date).map((p) => `<button class="btn sm" data-act="waddtoday" data-id="${p.id}">${esc(p.name)}</button>`).join("")}</div></div>`;
   for (const p of plans) {
     const started = s?.started?.[p.id], finished = s?.finished?.[p.id];
-    html += `<section class="card wcard"><div class="row between"><h3 class="ov-tlabel">${esc(p.name)}</h3>${(s?.added || []).includes(p.id) ? `<button class="linkbtn" data-act="wremtoday" data-id="${p.id}">Remove</button>` : ""}</div>
+    html += `<section class="card wcard"><div class="row between"><h3 class="ov-tlabel">${esc(p.name)}</h3>${(s?.added || []).includes(p.id) ? `<button class="linkbtn" data-act="wremtoday" data-id="${p.id}">Remove</button>` : ""}${(p.exercises || []).some((x) => x.notes) ? `<button class="linkbtn" data-act="wnotes" aria-pressed="${S.wnotes}">${S.wnotes ? "Hide notes" : "Show notes"}</button>` : ""}</div>
       <div class="wrun">${finished ? `<span class="small" style="color:var(--accent)">${I.check} Finished · ${esc(mmss(Math.max(0, (new Date(finished) - new Date(started || finished)) / 1000)).replace(/:\d+$/, ""))} min</span><button class="linkbtn" data-act="wresume" data-id="${p.id}">Resume</button>` : started ? `<span class="small"><span class="wlive"></span>In progress · <span class="num" data-wclock="${esc(started)}">${mmss((Date.now() - new Date(started)) / 1000)}</span></span><button class="btn sm" data-act="wfinish" data-id="${p.id}">Finish</button>` : isToday ? `<button class="btn sm primary" data-act="wstart" data-id="${p.id}">Start workout</button>` : ""}</div>`;
-    (p.exercises || []).forEach((ex, ei) => {
+    const exs = p.exercises || [];
+    exs.forEach((ex, ei) => {
+      if (ex.g && exs[ei - 1]?.g !== ex.g) { const last = exs.filter((x) => x.g === ex.g).pop(); html += `<div class="wgroup"><div class="wgtag"><span>${esc(ex.gt || "Superset")}</span><span>${plural(Math.round(num(ex.sets, 1)), "round")}${last.rest ? " · rest " + esc(last.rest) : ""}</span></div>`; }
       const n = Math.max(1, Math.round(num(ex.sets, 1))), t = wTarget(ex), last = wLast(ex.name, date), mx = wmax(ex.name);
-      html += `<div class="wex"><button class="wexhead wexbtn" data-act="wexhist" data-name="${esc(ex.name)}"><span class="grow"><b>${esc(ex.name)}</b><span class="small muted" style="display:block">${n} × ${esc(ex.reps || "?")}${t.pct != null ? ` · ${fmtN(t.pct, 1)}% of 1RM${t.missing ? " (set your 1RM)" : ` = ${fmtN(t.kg, 1)} kg`}` : ""}${ex.rest ? " · rest " + esc(ex.rest) : ""}${ex.notes ? " · " + esc(ex.notes) : ""}</span></span>${I.right}</button>
+      html += `<div class="wex"><button class="wexhead wexbtn" data-act="wexhist" data-name="${esc(ex.name)}"><span class="grow"><b>${esc(ex.name)}</b><span class="small muted" style="display:block">${n} × ${esc(wrepsTxt(ex))}${t.pct != null ? ` · ${fmtN(t.pct, 1)}% of 1RM${t.missing ? " (set your 1RM)" : ` = ${fmtN(t.kg, 1)} kg`}` : ""}${ex.rest && !ex.g ? " · rest " + esc(ex.rest) : ""}</span></span>${I.right}</button>
+        ${ex.notes && S.wnotes ? `<span class="wnote">${esc(ex.notes)}</span>` : ""}
         ${last ? `<div class="wlast small"><span class="muted">Last ${esc(shortD(last.date, { day: "numeric", month: "short" }))}:</span> <span class="num">${esc(setsTxt(last.sets))}</span></div>` : ""}
         <div class="wsetrows">${Array.from({ length: n }, (_, si) => {
           const k = `${p.id}|${ei}|${si}`, dd = s?.done?.[k], v = wPrefill(date, p.id, ei, si, ex);
           return `<div class="wsetrow ${dd ? "done" : ""}"><span class="wsn">${si + 1}</span>
             <label class="wnum"><input class="in num" type="number" inputmode="decimal" step="any" min="0" data-wsk="${esc(k)}" data-wf="kg" value="${esc(v.kg)}" aria-label="Set ${si + 1} weight in kg"><span>kg</span></label>
-            <label class="wnum"><input class="in num" type="number" inputmode="numeric" step="1" min="0" data-wsk="${esc(k)}" data-wf="reps" value="${esc(v.reps)}" aria-label="Set ${si + 1} reps"><span>reps</span></label>
+            <label class="wnum"><input class="in num" type="number" inputmode="numeric" step="1" min="0" data-wsk="${esc(k)}" data-wf="reps" value="${esc(v.reps)}" aria-label="Set ${si + 1} reps"><span>${wsecs(ex) ? "sec" : "reps"}</span></label>
             <button class="wtick" data-act="wset" data-k="${esc(k)}" aria-pressed="${!!dd}" aria-label="${dd ? `Set ${si + 1} logged. Tap to undo` : `Log set ${si + 1}`}">${I.check}</button></div>`;
         }).join("")}</div></div>`;
+      if (ex.g && exs[ei + 1]?.g !== ex.g) html += `</div>`;
     });
     html += `</section>`;
   }
@@ -3095,7 +3132,7 @@ function wExPage() {
 }
 function wLifts() {
   const m = new Map();
-  for (const p of S.wo.plans) for (const ex of p.exercises || []) if (ex.name) m.set(wkey(ex.name), ex.name);
+  for (const p of wcurrent(today())) for (const ex of p.exercises || []) if (ex.name) m.set(wkey(ex.name), ex.name);
   for (const [k, v] of Object.entries(S.wo.settings.maxes || {})) if (!m.has(k)) m.set(k, v.name || k);
   return [...m.entries()].map(([k, n]) => { const h = wHist(n); return { k, n, est: h.length ? Math.max(...h.slice(0, 8).map((x) => x.best)) : 0, logged: h.length }; });
 }
@@ -3125,10 +3162,20 @@ function wPlanList() {
   let html = `<div class="row between"><h2 style="font-size:22px">My plan</h2><span class="row" style="gap:6px"><button class="btn sm" data-act="wlibopen">Programs</button><button class="btn sm" data-act="wtab" data-tab="wimport">Import</button><button class="btn sm" data-act="wnewplan">New</button></span></div>`;
   if (!S.wo.plans.length) return html + `<div class="card empty"><p>No workouts yet. Import a plan or build one.</p><div class="row wrapflex" style="justify-content:center"><button class="btn primary" data-act="wtab" data-tab="wimport">Import a plan</button><button class="btn" data-act="wlibopen">Pick a program</button></div></div>`;
   const order = (p) => Math.min(...(p.days?.length ? p.days.map((x) => (x + 6) % 7) : [9]));
-  html += S.wo.plans.slice().sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)).map((p) => `<div class="card sitem"><div class="row between"><h3>${esc(p.name)}</h3>${p.example ? '<span class="chip ex">Example</span>' : ""}</div>
+  const card = (p) => `<div class="card sitem"><div class="row between"><h3>${esc(p.name)}</h3>${p.example ? '<span class="chip ex">Example</span>' : ""}</div>
     <div class="daypick">${[1, 2, 3, 4, 5, 6, 0].map((dd) => `<span class="wdaychip ${(p.days || []).includes(dd) ? "on" : ""}">${DOW[dd].slice(0, 2)}</span>`).join("")}</div>
-    <div class="small muted">${(p.exercises || []).map((ex) => `${esc(ex.name)} ${fmtN(num(ex.sets, 1), 0)}×${esc(ex.reps || "?")}`).join(" · ") || "No exercises"}</div>
-    <div class="actions"><button class="btn sm" data-act="weditplan" data-id="${p.id}">Edit</button></div></div>`).join("");
+    <div class="small muted">${(p.exercises || []).map((ex) => `${esc(ex.name)} ${fmtN(num(ex.sets, 1), 0)}×${esc(ex.reps || (p.prog ? "max" : "?"))}`).join(" · ") || "No exercises"}</div>
+    <div class="actions"><button class="btn sm" data-act="weditplan" data-id="${p.id}">Edit</button></div></div>`;
+  const sorted = S.wo.plans.slice().sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name)), P = wprog(), weekly = sorted.filter((p) => !p.prog);
+  if (P) {
+    const now = wprogWeek(today()), sel = Math.min(num(P.weeks), S.wpweek || now || 1);
+    html += `<section class="card" style="display:flex;flex-direction:column;gap:12px"><div><div class="eyebrow">${P.end ? "Stopped" : now ? `Week ${now} of ${P.weeks}` : today() < P.start ? `Starts ${esc(shortD(P.start, { weekday: "short", day: "numeric", month: "short" }))}` : "Finished"}</div><h3 style="margin-top:2px">${esc(P.name)}</h3></div>
+      <div class="wweeks" role="group" aria-label="Week">${Array.from({ length: num(P.weeks) }, (_, i) => `<button data-act="wpweek" data-w="${i + 1}" class="${now === i + 1 ? "is-now" : ""}" aria-pressed="${sel === i + 1}" aria-label="Week ${i + 1}">${i + 1}</button>`).join("")}</div>
+      <div class="row between" style="gap:10px;align-items:end"><label class="fl">Week 1 starts on<input class="in" type="date" data-wpstart value="${esc(P.start)}"></label><button class="btn sm" data-act="wpstop">${P.end ? "Resume program" : "Stop program"}</button></div></section>`;
+    html += sorted.filter((p) => p.prog === P.id && num(p.week) === sel).map(card).join("");
+    if (weekly.length) html += `<div class="eyebrow" style="margin-top:6px">Your weekly workouts</div>${P.end ? "" : `<p class="small muted" style="margin:0">These are kept, and pause while the program runs.</p>`}`;
+  }
+  html += weekly.map(card).join("");
   if (S.wo.plans.some((p) => p.example)) html += `<div><button class="btn sm ghost danger" data-act="wclearex">Remove sample workouts</button></div>`;
   return html;
 }
@@ -3156,6 +3203,7 @@ function wImport() {
     ${S.canPhoto === false || !S.sample ? `<div class="status">Importing needs the Claude app or claude.ai, signed in. You can still build workouts by hand on the Plan tab.</div>` : ""}
     ${W.busy ? `<div class="status"><span class="spin"></span> ${esc(W.msg || "Reading your plan…")}</div>` : W.msg ? `<div class="status ${W.kind}">${esc(W.msg)}</div>` : ""}</div>`;
   const R = W.result;
+  if (!R) html += wpImportCard();
   if (R && R.length) {
     html += `<div class="eyebrow">Found ${plural(R.length, "workout")}</div>`;
     html += R.map((p, i) => `<div class="card sitem"><label class="row" style="gap:10px"><input type="checkbox" data-wikeep="${i}" ${p.keep ? "checked" : ""}><h3 class="grow">${esc(p.name)}</h3></label>
@@ -3225,6 +3273,41 @@ async function wrunImport(files) {
   }
   W.busy = false; render();
 }
+/* Program code: a whole multi-week program as one piece of text (ELEVATE-PROGRAM:{"name", "weeks": [[{"name", "exercises"}]]}) */
+S.wpimp = { text: "", msg: "", prog: null };
+const nextMon = () => { const w = weekDates(today())[0]; return w === today() ? w : addDays(w, 7); };
+function wpImportCard() {
+  const K = S.wpimp, P = K.prog;
+  if (!P) return `<section class="card" style="display:flex;flex-direction:column;gap:10px"><div class="eyebrow">Have a program code?</div><p class="small muted" style="margin:0">Paste it to add a whole program with a different workout each week.</p>
+    <textarea class="in" rows="3" data-wpcode aria-label="Program code" placeholder="ELEVATE-PROGRAM:" spellcheck="false" autocapitalize="off">${esc(K.text)}</textarea>${K.msg ? `<div class="status err">${esc(K.msg)}</div>` : ""}<button class="btn" data-act="wpcode">Read program code</button></section>`;
+  const need = Math.max(...P.weeks.map((w) => w.length)), ok = K.days.length === need;
+  return `<section class="card" style="display:flex;flex-direction:column;gap:12px"><div><div class="eyebrow">${plural(P.weeks.length, "week")} · ${plural(P.weeks.flat().length, "workout")}</div><h3>${esc(P.name)}</h3></div>
+    <div class="fl">Training days (pick ${need})<div class="daypick">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" data-act="wpday" data-d="${d}" aria-pressed="${K.days.includes(d)}">${DOW[d].slice(0, 2)}</button>`).join("")}</div></div>
+    <label class="fl">Week 1 starts on (it snaps to the Monday)<input class="in" type="date" data-wpimpstart value="${esc(K.start)}"></label>
+    ${P.weeks.map((w, i) => `<details><summary class="small"><b>Week ${i + 1}</b> · ${esc(w.map((x) => x.name).join(", "))}</summary>${w.map((x) => `<p class="small muted" style="margin:6px 0"><b style="color:var(--ink)">${esc(x.name)}</b><br>${x.exercises.map((ex) => `${esc(ex.name)}: ${ex.sets} × ${esc(wrepsTxt(ex))}`).join("<br>")}</p>`).join("")}</details>`).join("")}
+    <p class="small muted" style="margin:0">Your weekly workouts are kept. They pause while the program runs.</p>
+    <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" data-act="wpclear">Discard</button><button class="btn primary" data-act="wpsave" ${ok ? "" : "disabled"}>Add program</button></div></section>`;
+}
+function wpRead() {
+  const K = S.wpimp, t = K.text, at = t.indexOf("{");
+  try {
+    const j = JSON.parse(t.slice(at, t.lastIndexOf("}") + 1)), str = (v, n = 80) => String(v ?? "").trim().slice(0, n);
+    const weeks = j.weeks.slice(0, 26).map((w) => w.slice(0, 7).map((x) => ({ name: str(x.name), exercises: x.exercises.filter((e) => e && e.name).map((e) => ({ name: str(e.name), sets: Math.min(20, Math.max(1, Math.round(num(e.sets, 3)))), reps: str(e.reps, 40), kg: "", rest: str(e.rest, 20), notes: str(e.notes, 400), ...(e.g ? { g: str(e.g, 20), gt: str(e.gt, 30) } : {}), ...(Array.isArray(e.steps) && e.steps.length ? { steps: e.steps.slice(0, 12).map((x) => str(x, 20)) } : {}) })) })));
+    if (!weeks.length || weeks.some((w) => !w.length || w.some((x) => !x.name || !x.exercises.length))) throw new Error("empty");
+    const n = Math.max(...weeks.map((w) => w.length));
+    K.prog = { name: str(j.name) || "My program", weeks }; K.days = ({ 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 5, 6] })[n] || [1, 2, 3, 4, 5, 6, 0].slice(0, n); K.start = nextMon(); K.msg = "";
+  } catch { K.msg = "That code couldn't be read. Copy the whole thing and paste it again."; }
+  render(); window.scrollTo(0, 0);
+}
+async function wpSave() {
+  const K = S.wpimp, P = K.prog; if (!P) return;
+  const id = "pg_" + uid(), days = K.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)), now = new Date().toISOString(), writes = [];
+  P.weeks.forEach((w, i) => w.forEach((x, j) => writes.push({ id: `${id}_${i + 1}_${j + 1}`, prog: id, week: i + 1, program: P.name, name: x.name, days: [days[j]], exercises: x.exercises, addedAt: now })));
+  S.wo.settings.program = { id, name: P.name, weeks: P.weeks.length, start: weekDates(K.start || nextMon())[0] };
+  S.wpimp = { text: "", msg: "", prog: null }; S.wpweek = 0; S.wtab = "wplan";
+  await Promise.all([...writes.map(wsavePlan), wsaveSettings()]);
+  render(); window.scrollTo(0, 0); toast(`${P.name} added`);
+}
 /* Program library: ready-made programs people can pick instead of building their own */
 const WLIB = [
   { id: "ppl", name: "Push / Pull / Legs", goal: "Muscle gain", level: "Intermediate", perWeek: 6, about: "Each muscle group twice a week across six sessions. A classic for building size and strength.",
@@ -3259,7 +3342,7 @@ async function workoutClick(a, b) {
       else {
         const [pid, ei] = k.split("|"); const p = S.wo.plans.find((x) => x.id === pid); const ex = p?.exercises?.[Number(ei)] || {};
         const val = (f) => document.querySelector(`[data-wsk="${CSS.escape(k)}"][data-wf="${f}"]`)?.value ?? "";
-        const kg = num(val("kg")), reps = num(val("reps")) || firstNum(ex.reps);
+        const kg = num(val("kg")), reps = num(val("reps")) || wrepAt(ex.reps, Number(k.split("|")[2]));
         const before = Math.max(0, ...wHist(ex.name).map((h) => h.best));
         s.done[k] = { reps, kg, at: new Date().toISOString(), ex: ex.name || "" };
         if (!s.started[pid] && date === today()) s.started[pid] = new Date().toISOString();
@@ -3269,6 +3352,13 @@ async function workoutClick(a, b) {
       }
       render(); await wsaveSess(date); return true;
     }
+    case "wnotes": S.wnotes = !S.wnotes; try { localStorage.setItem("planner.wnotes", S.wnotes ? "1" : "0"); } catch {} render(); return true;
+    case "wpweek": S.wpweek = Number(b.dataset.w); render(); return true;
+    case "wpstop": { const P = wprog(); if (!P) return true; const next = { ...P }; if (P.end) delete next.end; else next.end = today(); S.wo.settings.program = next; render(); toast(P.end ? "Program resumed" : "Program stopped. Your weekly workouts are back."); await wsaveSettings(); return true; }
+    case "wpcode": wpRead(); return true;
+    case "wpclear": S.wpimp = { text: "", msg: "", prog: null }; render(); return true;
+    case "wpday": { const K = S.wpimp, d = Number(b.dataset.d); K.days = K.days.includes(d) ? K.days.filter((x) => x !== d) : [...K.days, d]; render(); return true; }
+    case "wpsave": await wpSave(); return true;
     case "wstart": { const s = wsess(S.date); s.started[b.dataset.id] = new Date().toISOString(); delete s.finished[b.dataset.id]; render(); await wsaveSess(S.date); return true; }
     case "wresume": { const s = wsess(S.date); delete s.finished[b.dataset.id]; render(); await wsaveSess(S.date); return true; }
     case "wfinish": {
@@ -3319,7 +3409,8 @@ async function workoutClick(a, b) {
 }
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.dataset.wp && S.wplanForm) S.wplanForm[t.dataset.wp] = t.value;
+  if (t.dataset.wpcode != null) S.wpimp.text = t.value;
+  else if (t.dataset.wp && S.wplanForm) S.wplanForm[t.dataset.wp] = t.value;
   else if (t.dataset.we && S.wplanForm) S.wplanForm.exercises[Number(t.dataset.we)][t.dataset.k] = t.value;
   else if (t.dataset.cd) S.cdForm[t.dataset.cd] = t.value;
   else if (t.dataset.cdp && S.cdPlanForm) S.cdPlanForm[t.dataset.cdp] = t.value;
@@ -3333,6 +3424,8 @@ document.addEventListener("change", async (e) => {
   else if (t.dataset.cdimport && t.files?.length) { const fs = [...t.files]; t.value = ""; cdImport(fs); }
   else if (t.dataset.cdkeep != null && S.cdImp.list) { S.cdImp.list[Number(t.dataset.cdkeep)].keep = t.checked; render(); }
   else if (t.dataset.cdgoal) { S.wo.settings.cardioGoal = num(t.value, 150) || 150; render(); await wsaveSettings(); }
+  else if (t.dataset.wpimpstart != null) { S.wpimp.start = weekDates(t.value || nextMon())[0]; render(); }
+  else if (t.dataset.wpstart != null) { const P = wprog(); if (P && t.value) { S.wo.settings.program = { ...P, start: weekDates(t.value)[0] }; render(); await wsaveSettings(); } }
   else if (t.dataset.wround != null) { S.wo.settings.round = num(t.value, 2.5); render(); await wsaveSettings(); }
   else if (t.dataset.wikeep != null && S.wimport.result) S.wimport.result[Number(t.dataset.wikeep)].keep = t.checked;
   else if (t.dataset.wimport && t.files?.length) wrunImport([...t.files]);
@@ -3341,7 +3434,7 @@ document.addEventListener("submit", async (e) => {
   if (e.target.id === "wpform") {
     e.preventDefault(); e.stopImmediatePropagation();
     const f = S.wplanForm; if (!f.name.trim()) { toast("Give the workout a name."); return; }
-    const p = { id: f.id, name: f.name.trim(), days: [...f.days].sort(), exercises: f.exercises.filter((x) => x.name && x.name.trim()).map((x) => ({ name: x.name.trim(), sets: num(x.sets, 3) || 3, reps: String(x.reps || ""), kg: String(x.kg ?? "").trim() === "" ? "" : /%/.test(String(x.kg)) ? String(x.kg).replace(/\s+/g, "") : num(x.kg), rest: String(x.rest || ""), notes: String(x.notes || "") })), ...(f.example ? { example: true } : {}) };
+    const p = { id: f.id, name: f.name.trim(), days: [...f.days].sort(), exercises: f.exercises.filter((x) => x.name && x.name.trim()).map((x) => ({ name: x.name.trim(), sets: num(x.sets, 3) || 3, reps: String(x.reps || ""), kg: String(x.kg ?? "").trim() === "" ? "" : /%/.test(String(x.kg)) ? String(x.kg).replace(/\s+/g, "") : num(x.kg), rest: String(x.rest || ""), notes: String(x.notes || ""), ...(x.g ? { g: x.g, gt: x.gt } : {}), ...(x.steps ? { steps: x.steps } : {}) })), ...(f.prog ? { prog: f.prog, week: f.week, program: f.program } : {}), ...(f.example ? { example: true } : {}) };
     S.wplanForm = null; render(); toast(`Saved ${p.name}`); await wsavePlan(p);
   } else if (e.target.id === "cdform") {
     e.preventDefault(); e.stopImmediatePropagation();
@@ -5638,7 +5731,7 @@ function dayToday() {
   /* The week at a glance: training day names and shot days */
   const mon = addDays(date, -((d.getDay() + 6) % 7));
   html += `<div class="dweek">${[0, 1, 2, 3, 4, 5, 6].map((i) => { const x = addDays(mon, i), ps = wplansFor(x), sh = S.cy.compounds.some((c) => cDue(c, x));
-    return `<button class="dwd ${x === date ? "is-on" : ""} ${x === today() ? "is-today" : ""}" data-act="dygo" data-date="${x}"><span>${DOW[parseD(x).getDay()].slice(0, 1)}</span><b>${esc(ps.length ? ps[0].name.split(/[\s·,(]/)[0].slice(0, 6) : "Rest")}</b><i class="${sh ? "" : "off"}"></i></button>`; }).join("")}</div>`;
+    return `<button class="dwd ${x === date ? "is-on" : ""} ${x === today() ? "is-today" : ""}" data-act="dygo" data-date="${x}"><span>${DOW[parseD(x).getDay()].slice(0, 1)}</span><b>${esc(ps.length ? wshort(ps[0].name) : "Rest")}</b><i class="${sh ? "" : "off"}"></i></button>`; }).join("")}</div>`;
   const tags = [plans.length ? `<b>${esc(plans.map((p) => p.name).join(" + "))}</b>` : "Rest day", shot ? "Shot day" : ""].filter(Boolean).join(" · ");
   if (!tickable.length) {
     return html + `<div class="card empty"><h3>Your day lives here</h3><p>Everything you add in Supplements, Cycle, Meals, Workouts and Skincare shows up here in time order, with the Playbook's habits around it.</p>
