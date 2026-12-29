@@ -322,6 +322,16 @@ textarea.in { min-height: 64px; resize: vertical; }
 .wkg { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); flex: none; }
 .wkg input { width: 68px; padding: 7px 8px; text-align: right; }
 .wsets { display: flex; flex-wrap: wrap; gap: 6px; }
+.wgroup { border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line)); border-left: 3px solid var(--accent); border-radius: 14px; padding: 8px 10px 2px; margin: 8px 0; background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.wgroup .wex:first-of-type { border-top: 0; }
+.wgtag { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.wgtag span + span { color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 500; white-space: nowrap; }
+.wnote { display: block; white-space: pre-line; padding: 7px 10px; border-radius: 9px; background: var(--sunk); color: var(--muted); font-size: 13px; line-height: 1.45; }
+.wprogbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wweeks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.wweeks button { height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 13px; }
+.wweeks button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.wweeks button.is-now:not([aria-pressed="true"]) { border-color: var(--accent); color: var(--accent); }
 .wset { min-width: 64px; height: 38px; border-radius: 12px; border: 1.5px dashed var(--line); background: var(--bg); color: var(--muted); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px; }
 .wset svg { width: 14px; height: 14px; }
 .wset.done { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
